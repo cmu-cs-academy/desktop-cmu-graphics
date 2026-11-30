@@ -105,7 +105,7 @@ jobs:
 
       - name: Get AWS credentials
         if: steps.version.outputs.final == 'true'
-        uses: aws-actions/configure-aws-credentials@v6.3.0
+        uses: aws-actions/configure-aws-credentials@v6.3.1
         with:
           role-to-assume: ${{ vars.AWS_RELEASE_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION || 'us-east-1' }}
