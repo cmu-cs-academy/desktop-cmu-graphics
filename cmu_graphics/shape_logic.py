@@ -553,17 +553,15 @@ def wyvernImageFromPilImage(image):
 
 
 class PILWrapper(object):
+    # Users keep these in the model, which the MVC checker hashes before and
+    # after redrawAll, so nothing here may change when the image is drawn. The
+    # converted pixels live in activeDrawing.images instead of on this object.
     def __init__(self, image):
+        # PIL reads an opened file's pixels lazily, adding attributes to the
+        # image when it does. Read them now rather than on the first draw.
+        image.load()
         self.image = image
-        self._imageParams = None
         self.uuid = str(uuid.uuid4())
-
-    def get_params(self):
-        if self._imageParams is None:
-            self._imageParams = wyvernImageFromPilImage(self.image)
-        return self._imageParams
-
-    params = property(get_params, None)
 
 
 def hashReference(reference):
@@ -595,7 +593,7 @@ def loadImage(reference):
     referenceHash = hashReference(reference)
     if referenceHash not in activeDrawing.images:
         if isinstance(reference, PILWrapper):
-            imageParams = reference.params
+            imageParams = wyvernImageFromPilImage(reference.image)
             wyvernImage = wyvern.WyvernImage(*imageParams)
         else:
             wyvernImage = loadImageFromStringReference(reference)
