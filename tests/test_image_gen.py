@@ -18,6 +18,12 @@ SIZE = 400
 # Seconds before a test's app is assumed to be hung
 TEST_TIMEOUT = 60
 
+# How many times to run a test app whose event loop stops before it takes its
+# screenshot (see event_loop_failed)
+EVENT_LOOP_ATTEMPTS = 3
+# The start of the error cmu_graphics_helpers raises when that happens
+EVENT_LOOP_ERROR = 'The event loop stopped unexpectedly'
+
 # Error threshold for tests that draw images, when the screenshot had to be
 # scaled down. Images are sampled from their source at a higher resolution on
 # a HiDPI screen, so they can't match a 1x render as closely as shapes do.
@@ -186,6 +192,42 @@ def generate_test_source(test, run_fn, language='en', screenshot_path=None):
 
     return source_code
 
+def run_test_app(output_path):
+    """Run runner.py, returning its return code, stdout and stderr."""
+    if os.path.exists(output_path):
+        os.remove(output_path)
+
+    p = subprocess.Popen(
+        [sys.executable, f'../{TEST_FILE_PATH}'],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        cwd='image_gen'
+    )
+    try:
+        stdout, stderr = p.communicate(timeout=TEST_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        stdout, stderr = p.communicate()
+        print('Timed out after %ds' % TEST_TIMEOUT)
+        print(stdout.decode('utf-8'))
+        print(stderr.decode('utf-8'))
+        os._exit(1)
+    return p.returncode, stdout, stderr
+
+def event_loop_failed(output_path, console_output):
+    """
+    Whether the app's event loop stopped before it took its screenshot,
+    rather than the test failing.
+
+    On Linux in CI, now and then a test app exits without a screenshot or any
+    output: the X11 event loop fails, which cmu_graphics_helpers 0.1.12 and
+    earlier didn't report. Later versions raise EVENT_LOOP_ERROR instead.
+    """
+    if os.path.exists(output_path):
+        return False
+    output = console_output.decode('utf-8', errors='replace')
+    return not output.strip() or EVENT_LOOP_ERROR in output
+
 def run_test(test_name, all_source_code):
     source_code_pieces = all_source_code.split('\n# -\n')
     source_code = ''
@@ -241,28 +283,20 @@ def run_test(test_name, all_source_code):
         with open(TEST_FILE_PATH, 'w', encoding='utf-8') as f:
             f.write(source_code)
 
-        if os.path.exists(output_path):
-            os.remove(output_path)
+        for attempt in range(1, EVENT_LOOP_ATTEMPTS + 1):
+            returncode, stdout, stderr = run_test_app(output_path)
+            console_output = stdout + stderr
+            if not event_loop_failed(output_path, console_output):
+                break
+            # Show every failed attempt, so a flake that a retry hides still
+            # shows up in the log
+            print('Part %d: the event loop stopped before the screenshot '
+                  '(attempt %d of %d)' % (i, attempt, EVENT_LOOP_ATTEMPTS))
+            if console_output.strip():
+                print(console_output.decode('utf-8'))
 
-        p = subprocess.Popen(
-            [sys.executable, f'../{TEST_FILE_PATH}'],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            cwd='image_gen'
-        )
-        try:
-            stdout, stderr = p.communicate(timeout=TEST_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            p.kill()
-            stdout, stderr = p.communicate()
-            print('Timed out after %ds' % TEST_TIMEOUT)
-            print(stdout.decode('utf-8'))
-            print(stderr.decode('utf-8'))
-            os._exit(1)
-        console_output = stdout + stderr
-
-        if p.returncode != 0:
-            print('Return code', p.returncode)
+        if returncode != 0:
+            print('Return code', returncode)
             print(stdout.decode('utf-8'))
             print(stderr.decode('utf-8'))
             os._exit(1)
