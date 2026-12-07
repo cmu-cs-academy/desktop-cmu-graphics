@@ -2056,9 +2056,16 @@ fn run_event_loop(
     PROXY
         .set(event_loop.create_proxy())
         .map_err(|_| PyRuntimeError::new_err("Issue with starting proxy event loop"))?;
-    let _ = event_loop.run_app(&mut app);
+    let run_result = event_loop.run_app(&mut app);
 
-    let error = app.error.take();
+    // An error from a Python handler explains more than the event loop's own.
+    // Otherwise report the event loop's, which winit only logs through
+    // tracing: ignoring it made a failed event loop look like a normal exit.
+    let error = app.error.take().or_else(|| {
+        run_result.err().map(|err| {
+            PyRuntimeError::new_err(format!("The event loop stopped unexpectedly: {err}"))
+        })
+    });
     // The app holds Python objects, so release them while attached
     Python::attach(|_| drop(app));
     match error {
