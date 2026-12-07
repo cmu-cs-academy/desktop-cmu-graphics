@@ -1,6 +1,6 @@
 # Written by build/helpers/wheel_stamp.py: the source the wheels in this
 # directory, and the vendored modules, were built from.
-fc478ecdca2e92a7f94d9f0d9e813ca6e1f817ec cmu_graphics_helpers
+4cdf885d364ef2caabd928d8c735721e7c5e611e cmu_graphics_helpers
 11499f115fdb7fd348d3a80e33d15f5223e3cf43 .cargo/config.toml
 27880d5c19986fd2d52a0103bb8497fdc4fae706 build/helpers/build_cmuhelp_modules.py
 cb3411986c88d8b1a79a81762a0dfaf16196b21a build/helpers/wheel_stamp.py
